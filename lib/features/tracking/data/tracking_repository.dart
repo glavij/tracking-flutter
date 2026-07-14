@@ -1,5 +1,9 @@
+import 'dart:io';
+
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/network/api_client.dart';
 import 'models/tracking_models.dart';
@@ -12,11 +16,35 @@ class TrackingRepository {
     () => _apiClient.dio.get<Map<String, dynamic>>('/api/v1/tracking/status'),
   );
 
-  Future<TrackingSessionInfo> startSession() => _request(
-    () => _apiClient.dio.post<Map<String, dynamic>>(
-      '/api/v1/tracking/sessions/start',
-    ),
-  );
+  Future<TrackingSessionInfo> startSession() async {
+    final device = DeviceInfoPlugin();
+    final package = await PackageInfo.fromPlatform();
+    String platform = Platform.operatingSystem;
+    String model = 'Unknown';
+    String osVersion = Platform.operatingSystemVersion;
+    if (Platform.isIOS) {
+      final info = await device.iosInfo;
+      platform = 'iOS';
+      model = '${info.name} (${info.utsname.machine})';
+      osVersion = '${info.systemName} ${info.systemVersion}';
+    } else if (Platform.isAndroid) {
+      final info = await device.androidInfo;
+      platform = 'Android';
+      model = '${info.manufacturer} ${info.model}'.trim();
+      osVersion = 'Android ${info.version.release} (SDK ${info.version.sdkInt})';
+    }
+    return _request(
+      () => _apiClient.dio.post<Map<String, dynamic>>(
+        '/api/v1/tracking/sessions/start',
+        data: {
+          'platform': platform,
+          'deviceModel': model,
+          'osVersion': osVersion,
+          'appVersion': '${package.version}+${package.buildNumber}',
+        },
+      ),
+    );
+  }
 
   Future<TrackingSessionInfo> stopSession(int sessionId) => _request(
     () => _apiClient.dio.post<Map<String, dynamic>>(
